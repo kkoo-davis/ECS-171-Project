@@ -10,7 +10,7 @@ Zhang et al. (2017) showed that deep neural networks can perfectly fit completel
 [UCI Phishing Websites Dataset](https://archive.ics.uci.edu/dataset/327/phishing+websites): about 11,000 websites, 30 features with values in {-1, 0, 1}, and a binary label (phishing vs. legitimate).
 
 ## Method
--- **Task:** binary classification (phishing vs. legitimate)
+- **Task:** binary classification (phishing vs. legitimate)
 - **Models:** logistic regression, random forest
 - **Corruption:** training labels randomly corrupted at 0%, 20%, 40%, 60%, 80%, and 100%
 - **Evaluation:** validation and test labels stay clean; each setting is repeated over multiple random seeds, reporting mean and standard deviation of train and test
