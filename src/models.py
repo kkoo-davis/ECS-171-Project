@@ -1,5 +1,6 @@
 from sklearn.linear_model import LogisticRegression
 from sklearn.neural_network import MLPClassifier
+from sklearn.ensemble import RandomForestClassifier
 
 def get_model(model_name, random_state):
   if model_name == "lr":
@@ -11,6 +12,5 @@ def get_model(model_name, random_state):
   if model_name == "mlp_large":
     return MLPClassifier(hidden_layer_sizes=(64,64), activation="logistic")
   if model_name == "rf":
-    # TODO
-    return None
+    return RandomForestClassifier(n_estimators=100, random_state=random_state)
 
