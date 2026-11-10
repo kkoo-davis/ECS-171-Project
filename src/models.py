@@ -1,10 +1,16 @@
 from sklearn.linear_model import LogisticRegression
+from sklearn.neural_network import MLPClassifier
 
 def get_model(model_name, random_state):
   if model_name == "lr":
     return LogisticRegression(max_iter=1000, random_state=random_state)
   if model_name == "lr_weak_reg":
     return LogisticRegression(C=1e4, max_iter=5000, random_state=random_state)
+  if model_name == "mlp_small":
+    return MLPClassifier(hidden_layer_sizes=(20,), activation="logistic")
+  if model_name == "mlp_large":
+    return MLPClassifier(hidden_layer_sizes=(64,64), activation="logistic")
   if model_name == "rf":
-    return None # TODO
+    # TODO
+    return None
 
