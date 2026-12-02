@@ -6,7 +6,7 @@ from sklearn.preprocessing import StandardScaler
 from sklearn.preprocessing import OneHotEncoder
 
 def _onehot():
-  return OneHotEncoder(handle_unknown="ignore", drop="if_binary")
+  return OneHotEncoder(handle_unknown="ignore", drop="if_binary", sparse_output=False, dtype=np.float32)
 
 def get_model(model_name, random_state):
   if model_name == "lr":
