@@ -28,6 +28,16 @@ Zhang et al. (2017) showed that deep neural networks can perfectly fit completel
 └── results/            # tables and plots
 ```
 
+## Model comparison page
+`results/model_comparison.html` is a single self-contained page comparing all six models: train vs. test accuracy at each corruption level, the full accuracy curves side by side, and every model's prediction for a website you describe. Open it in any browser; it needs no server.
+
+To rebuild it (trains whatever is missing; saved fits live in `results/demo_cache.json`):
+
+```
+python -m app.build_demo                    # 10 seeds per setting, 1 for mlp_large
+python -m app.build_demo --retrain          # start over
+```
+
 ## Reference
 
 C. Zhang, S. Bengio, M. Hardt, B. Recht, and O. Vinyals, "Understanding deep learning requires rethinking generalization," in *Proc. 5th Int. Conf. Learn. Represent. (ICLR)*, 2017.

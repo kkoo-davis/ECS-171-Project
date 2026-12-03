@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Six models, corrupted labels · Phishing Websites</title>
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f9f9f9; --surface: #ffffff; --surface-2: #f2f2f2;
+    --ink: #191919; --ink-2: #666666; --grid: #e7e7e7; --axis: #c2c2c2;
+    --border: rgba(11, 11, 11, 0.10);
+    --accent: #257de0;
+    --train: #257de0; --test: #f47230; --gap: #c9c9c9;
+    --ref: #8a8a8a; --band: rgba(37, 125, 224, 0.08);
+    --good: #006c10; --critical: #dc3c3d;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --page: #0b0b0b; --surface: #191919; --surface-2: #232323;
+      --ink: #efefef; --ink-2: #9c9c9c; --grid: #303030; --axis: #474747;
+      --border: rgba(255, 255, 255, 0.10);
+      --accent: #338ced;
+      --train: #338ced; --test: #e76624; --gap: #4a4a4a;
+      --ref: #8a8a8a; --band: rgba(51, 140, 237, 0.12);
+      --good: #53c556; --critical: #eb6263;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .wrap { max-width: 1160px; margin: 0 auto; padding: 0 28px; }
+  header { padding: 36px 0 8px; }
+  h1 { font-size: 26px; line-height: 1.2; margin: 0 0 8px; font-weight: 680; letter-spacing: -0.01em; }
+  .lede { color: var(--ink-2); max-width: 760px; margin: 0; font-size: 15px; }
+
+  .control {
+    position: sticky; top: 0; z-index: 5; background: color-mix(in srgb, var(--page) 92%, transparent);
+    backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); margin-top: 20px;
+  }
+  .control .wrap { display: flex; align-items: center; gap: 22px; padding-top: 14px; padding-bottom: 14px; flex-wrap: wrap; }
+  .control label { font-weight: 620; white-space: nowrap; }
+  .stops { display: flex; gap: 4px; background: var(--surface-2); padding: 3px; border-radius: 9px; }
+  .stops button {
+    border: 0; background: transparent; color: var(--ink-2); font: inherit; font-weight: 560;
+    padding: 6px 12px; border-radius: 7px; cursor: pointer; font-variant-numeric: tabular-nums;
+  }
+  .stops button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.15); }
+  @media (max-width: 600px) {
+    .control { position: static; }
+    .control .wrap { gap: 10px; }
+    .stops { flex-wrap: wrap; }
+    .stops button { padding: 6px 9px; }
+  }
+  .control .explain { color: var(--ink-2); font-size: 13px; flex: 1; min-width: 260px; }
+  .play { border: 1px solid var(--axis); background: var(--surface); color: var(--ink); border-radius: 8px; padding: 6px 12px; font: inherit; cursor: pointer; }
+
+  section { padding: 28px 0 8px; }
+  h2 { font-size: 18px; margin: 0 0 4px; font-weight: 650; }
+  .sub { color: var(--ink-2); margin: 0 0 16px; font-size: 13.5px; max-width: 780px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 20px 22px; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: 18px; font-size: 12.5px; color: var(--ink-2); margin: 0 0 12px; }
+  .legend span { display: inline-flex; align-items: center; gap: 7px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+  .ln { width: 20px; height: 0; display: inline-block; border-top: 2px solid; }
+
+  /* dumbbell */
+  .db-row { display: grid; grid-template-columns: 220px 1fr 200px; align-items: center; gap: 14px; padding: 7px 0; }
+  .db-row + .db-row { border-top: 1px solid var(--grid); }
+  .db-fam { font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-2); padding: 14px 0 2px; font-weight: 600; }
+  .db-fam:first-child { padding-top: 0; }
+  .db-name { font-weight: 600; line-height: 1.25; }
+  .db-name small { display: block; font-weight: 400; color: var(--ink-2); font-size: 12px; }
+  .cap { font-size: 10.5px; font-weight: 600; border: 1px solid var(--axis); color: var(--ink-2); border-radius: 999px; padding: 0 6px; margin-left: 4px; vertical-align: 1px; }
+  .db-nums { display: grid; grid-template-columns: repeat(3, 1fr); text-align: right; font-variant-numeric: tabular-nums; font-size: 13px; white-space: nowrap; }
+  .db-nums b { font-weight: 620; }
+  .db-head { font-size: 11.5px; color: var(--ink-2); }
+  .db-axis { display: grid; grid-template-columns: 220px 1fr 200px; gap: 14px; }
+  svg text { font-family: inherit; }
+  @media (max-width: 760px) {
+    .db-row, .db-axis { grid-template-columns: 130px 1fr; }
+    .db-nums, .db-axis > :last-child { display: none; }
+  }
+
+  .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 18px; }
+  @media (max-width: 760px) { .tiles { grid-template-columns: 1fr; } }
+  .tile { background: var(--surface-2); border-radius: 12px; padding: 12px 16px; }
+  .tile .k { font-size: 12px; color: var(--ink-2); }
+  .tile .v { font-size: 20px; font-weight: 650; margin-top: 2px; }
+  .tile .n { font-size: 12.5px; color: var(--ink-2); }
+
+  /* small multiples */
+  .mgrid { display: grid; grid-template-columns: 90px repeat(3, 1fr); gap: 10px 18px; align-items: start; }
+  .mcol { font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-2); font-weight: 600; text-align: center; }
+  .mrow { font-size: 12.5px; color: var(--ink-2); font-weight: 600; align-self: center; }
+  .panel h3 { font-size: 13.5px; margin: 0; font-weight: 620; }
+  .panel p { margin: 0; font-size: 12px; color: var(--ink-2); }
+  .panel svg { cursor: crosshair; }
+  .missing { height: 190px; display: grid; place-items: center; color: var(--ink-2); font-size: 12.5px; background: var(--surface-2); border-radius: 10px; margin-top: 6px; text-align: center; padding: 10px; }
+  @media (max-width: 860px) { .mgrid { grid-template-columns: 1fr; } .mcol, .mrow { display: none; } }
+
+  .tablebtn { margin-top: 14px; border: 1px solid var(--axis); background: var(--surface); color: var(--ink); border-radius: 8px; padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 12px; }
+  th, td { padding: 6px 8px; border-bottom: 1px solid var(--grid); text-align: right; font-variant-numeric: tabular-nums; }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--ink-2); font-weight: 560; font-size: 12px; }
+
+  /* predictor */
+  .pgrid { display: grid; grid-template-columns: 300px 1fr; gap: 28px; }
+  @media (max-width: 860px) { .pgrid { grid-template-columns: 1fr; } }
+  .feat label { display: block; font-size: 12.5px; color: var(--ink-2); font-weight: 560; margin: 12px 0 5px; }
+  .feat label:first-child { margin-top: 0; }
+  select { width: 100%; font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--axis); border-radius: 7px; padding: 6px 8px; }
+  .presets { display: flex; gap: 8px; margin-top: 14px; }
+  .presets button { flex: 1; border: 1px solid var(--axis); background: var(--surface); color: var(--ink); border-radius: 8px; padding: 6px; font: inherit; font-size: 13px; cursor: pointer; }
+  .prow { display: grid; grid-template-columns: 200px 1fr 64px 112px; gap: 12px; align-items: center; padding: 8px 0; }
+  .prow + .prow { border-top: 1px solid var(--grid); }
+  .pbar { position: relative; height: 16px; background: var(--surface-2); border-radius: 4px; }
+  .pbar > i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--test); border-radius: 0 4px 4px 0; transition: width .4s ease; }
+  .pbar > b { position: absolute; left: 50%; top: -3px; bottom: -3px; border-left: 1.5px dashed var(--ref); }
+  .pbar > s { position: absolute; top: -4px; bottom: -4px; width: 3px; margin-left: -1.5px; background: var(--ink); border-radius: 2px; transition: left .4s ease; }
+  .pnote { border-radius: 9px; padding: 9px 12px; font-size: 13px; margin-bottom: 10px; background: var(--surface-2); color: var(--ink-2); }
+  .pnote.warn { background: color-mix(in srgb, var(--test) 14%, var(--surface)); color: var(--ink); }
+  .tick { display: inline-block; width: 3px; height: 12px; background: var(--ink); border-radius: 2px; vertical-align: -1px; margin: 0 3px; }
+  .pnum { text-align: right; font-variant-numeric: tabular-nums; font-weight: 620; }
+  .verdict { font-weight: 620; font-size: 13px; }
+  .verdict.phish { color: var(--critical); }
+  .verdict.legit { color: var(--good); }
+  @media (max-width: 600px) { .prow { grid-template-columns: 1fr 52px; } .prow .pbar, .prow .verdict { display: none; } }
+
+  footer { color: var(--ink-2); font-size: 12.5px; padding: 28px 0 48px; }
+  footer p { margin: 4px 0; max-width: 820px; }
+
+  .tooltip {
+    position: fixed; pointer-events: none; background: var(--surface); color: var(--ink); border: 1px solid var(--border);
+    border-radius: 9px; padding: 9px 11px; font-size: 12.5px; box-shadow: 0 6px 20px rgba(0,0,0,.14); display: none; z-index: 20; min-width: 190px;
+  }
+  .tooltip .tt { font-weight: 620; margin-bottom: 5px; }
+  .tooltip .r { display: flex; justify-content: space-between; gap: 14px; }
+  .tooltip .r span { color: var(--ink-2); display: inline-flex; align-items: center; gap: 6px; }
+  .tooltip .r b { font-variant-numeric: tabular-nums; font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Six models, one dataset: what happens when the training labels are wrong?</h1>
+    <p class="lede">Following Zhang et al. (2017), we corrupt a growing share of the training labels on the UCI Phishing Websites data and watch each model.
+      A model that only <em>memorizes</em> keeps fitting the training labels while its test accuracy collapses.
+      A model that only <em>generalizes</em> stops agreeing with the corrupted labels but stays right on the clean test set.</p>
+  </header>
+</div>
+
+<div class="control">
+  <div class="wrap">
+    <label>Training labels corrupted</label>
+    <div class="stops" id="stops" role="group" aria-label="Corruption rate"></div>
+    <button class="play" id="play" aria-label="Animate from 0% to 100%">▶ Play</button>
+    <div class="explain" id="explain"></div>
+  </div>
+</div>
+
+<div class="wrap">
+  <section>
+    <h2 id="dbTitle">Every model at this corruption level</h2>
+    <p class="sub">Each row is one model. The blue dot is accuracy on the (corrupted) labels it was trained on; the orange dot is accuracy on the clean test set.
+      The gray bar between them is the generalization gap.</p>
+    <div class="card">
+      <div class="legend">
+        <span><i class="dot" style="background:var(--train)"></i>Train accuracy (labels it was given)</span>
+        <span><i class="dot" style="background:var(--test)"></i>Test accuracy (clean labels)</span>
+        <span><i class="ln" style="border-color:var(--ref);border-top-style:dotted"></i>Memorization ceiling</span>
+        <span><i class="ln" style="border-color:var(--ref);border-top-style:dashed"></i>Chance (50%)</span>
+      </div>
+      <div id="dumbbell"></div>
+      <div class="tiles" id="tiles"></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Across every corruption level</h2>
+    <p class="sub">Columns are model families; the bottom row has more capacity than the top. All panels share the same scale.
+      The shaded column is the level selected above; click anywhere in a panel to jump to that level.</p>
+    <div class="card">
+      <div class="legend">
+        <span><i class="ln" style="border-color:var(--train)"></i>Train (labels it was given)</span>
+        <span><i class="ln" style="border-color:var(--test)"></i>Test (clean labels)</span>
+        <span><i class="ln" style="border-color:var(--ref);border-top-style:dotted"></i>Memorization ceiling</span>
+        <span><i class="ln" style="border-color:var(--ref);border-top-style:dashed"></i>Chance</span>
+      </div>
+      <div class="mgrid" id="multiples"></div>
+      <button class="tablebtn" id="tableBtn">Show all numbers as a table</button>
+      <div id="table" hidden></div>
+    </div>
+  </section>
+
+  <section>
+    <h2 id="predTitle">Try it on a website</h2>
+    <p class="sub">Describe a website with the five features the project selected. Each bar is that model's probability that the site is phishing, trained at the corruption level selected above.</p>
+    <div class="card pgrid">
+      <div>
+        <div class="feat" id="feat"></div>
+        <div class="presets"><button data-preset="1">Looks legitimate</button><button data-preset="-1">Looks phishy</button></div>
+      </div>
+      <div id="pred"></div>
+    </div>
+  </section>
+
+  <footer id="footer"></footer>
+</div>
+<div class="tooltip" id="tooltip"></div>
+
+<script>
+const DATA = /*__DATA__*/null;
+const $ = s => document.querySelector(s);
+const pct = (x, d = 1) => (100 * x).toFixed(d) + "%";
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const MODELS = DATA.models;
+const byKey = Object.fromEntries(MODELS.map(m => [m.key, m]));
+const S = {};  // summary[model][rate]
+DATA.summary.forEach(r => (S[r.model] ||= {})[r.rate.toFixed(1)] = r);
+const get = (m, rate) => (S[m] || {})[rate.toFixed(1)];
+const FAMILIES = ["Linear", "Neural net", "Trees"];
+let RATE = 0;
+
+// one x/y domain for the whole page so nothing rescales as the level changes
+const allVals = DATA.summary.flatMap(r => [r.train_acc_mean, r.test_acc_mean, r.ceiling_mean]);
+const LO = Math.min(0.4, Math.floor((Math.min(...allVals) - 0.03) * 10) / 10);
+
+// ---- tooltip -----------------------------------------------------------------
+const tt = $("#tooltip");
+function showTip(e, html) {
+  tt.innerHTML = html; tt.style.display = "block";
+  const w = tt.offsetWidth, h = tt.offsetHeight;
+  tt.style.left = Math.min(e.clientX + 14, innerWidth - w - 8) + "px";
+  tt.style.top = Math.min(e.clientY + 14, innerHeight - h - 8) + "px";
+}
+const hideTip = () => tt.style.display = "none";
+function tipFor(m, r) {
+  const s = get(m, r);
+  const row = (c, l, v) => `<div class="r"><span>${c ? `<i class="dot" style="background:${c}"></i>` : ""}${l}</span><b>${v}</b></div>`;
+  return `<div class="tt">${esc(byKey[m].label)} · ${pct(r, 0)} corrupted</div>` +
+    row("var(--train)", "Train (given labels)", pct(s.train_acc_mean) + (s.train_acc_std ? ` ±${(100 * s.train_acc_std).toFixed(1)}` : "")) +
+    row("var(--test)", "Test (clean)", pct(s.test_acc_mean) + (s.test_acc_std ? ` ±${(100 * s.test_acc_std).toFixed(1)}` : "")) +
+    row("", "Train vs. true labels", pct(s.train_acc_true_mean)) +
+    row("", "Validation", pct(s.val_acc_mean)) +
+    row("", "Memorization ceiling", pct(s.ceiling_mean)) +
+    row("", "Seeds", s.seeds);
+}
+
+// ---- control -------------------------------------------------------------------
+$("#stops").innerHTML = DATA.rates.map(r => `<button data-rate="${r}" aria-pressed="${r === 0}">${pct(r, 0)}</button>`).join("");
+$("#stops").onclick = e => { const b = e.target.closest("button"); if (b) setRate(+b.dataset.rate); };
+let timer = null;
+$("#play").onclick = () => {
+  if (timer) { clearInterval(timer); timer = null; $("#play").textContent = "▶ Play"; return; }
+  let i = 0; setRate(DATA.rates[0]); $("#play").textContent = "■ Stop";
+  timer = setInterval(() => {
+    i++; if (i >= DATA.rates.length) { clearInterval(timer); timer = null; $("#play").textContent = "▶ Play"; return; }
+    setRate(DATA.rates[i]);
+  }, 1300);
+};
+
+function setRate(r) {
+  RATE = r;
+  document.querySelectorAll("#stops button").forEach(b => b.setAttribute("aria-pressed", +b.dataset.rate === r));
+  const changed = DATA.summary.find(x => Math.abs(x.rate - r) < 1e-9);
+  $("#explain").innerHTML = r === 0
+    ? "Clean training labels: the baseline."
+    : r === 1
+      ? "Every training label is replaced by a coin flip, so labels carry no information. Test labels stay clean."
+      : `${pct(r, 0)} of training labels are replaced by a coin flip, so about ${pct(r / 2, 0)} actually change. Test labels stay clean.`;
+  $("#dbTitle").textContent = `Every model at ${pct(r, 0)} corruption`;
+  $("#predTitle").textContent = `Try it on a website (models trained at ${pct(r, 0)} corruption)`;
+  drawDumbbell(); drawTiles(); updateBands(); drawPred();
+}
+
+// ---- dumbbell ------------------------------------------------------------------
+const DW = 600, DH = 30;
+const dx = v => 8 + (v - LO) / (1 - LO) * (DW - 16);
+function buildDumbbell() {
+  let html = `<div class="db-axis"><div></div><svg viewBox="0 0 ${DW} 18" width="100%" height="18" preserveAspectRatio="none" style="overflow:visible">` +
+    [...Array(Math.round((1 - LO) * 10) + 1)].map((_, i) => { const v = LO + i / 10; return `<text x="${dx(v)}" y="12" text-anchor="middle" font-size="11" fill="var(--ink-2)">${Math.round(v * 100)}%</text>`; }).join("") +
+    `</svg><div class="db-nums db-head"><span>Train</span><span>Test</span><span>Train − test</span></div></div>`;
+  FAMILIES.forEach(f => {
+    const ms = MODELS.filter(m => m.family === f);
+    if (!ms.length) return;
+    html += `<div class="db-fam">${f}</div>`;
+    ms.forEach(m => {
+      html += `<div class="db-row" data-model="${m.key}">
+        <div class="db-name">${esc(m.label)}<small>${esc(m.detail)} · ${m.capacity.toLowerCase()} capacity</small></div>
+        <svg viewBox="0 0 ${DW} ${DH}" width="100%" height="${DH}" preserveAspectRatio="none" style="overflow:visible">
+          ${[...Array(Math.round((1 - LO) * 10) + 1)].map((_, i) => `<line x1="${dx(LO + i / 10)}" x2="${dx(LO + i / 10)}" y1="0" y2="${DH}" stroke="var(--grid)"/>`).join("")}
+          <line x1="${dx(0.5)}" x2="${dx(0.5)}" y1="-4" y2="${DH + 4}" stroke="var(--ref)" stroke-dasharray="4 3" stroke-width="1.5"/>
+          <line class="ceil" y1="-4" y2="${DH + 4}" stroke="var(--ref)" stroke-dasharray="1.5 3" stroke-width="2"/>
+          <line class="gap" y1="${DH / 2}" y2="${DH / 2}" stroke="var(--gap)" stroke-width="6" stroke-linecap="round"/>
+          <circle class="test" cy="${DH / 2}" r="7" fill="var(--test)" stroke="var(--surface)" stroke-width="2"/>
+          <circle class="train" cy="${DH / 2}" r="7" fill="var(--train)" stroke="var(--surface)" stroke-width="2"/>
+          <rect x="0" y="0" width="${DW}" height="${DH}" fill="transparent"/>
+        </svg>
+        <div class="db-nums"><b class="n-train"></b><b class="n-test"></b><span class="n-gap"></span></div>
+      </div>`;
+    });
+  });
+  $("#dumbbell").innerHTML = html;
+  document.querySelectorAll(".db-row").forEach(row => {
+    const m = row.dataset.model;
+    row.querySelector("svg").addEventListener("mousemove", e => get(m, RATE) && showTip(e, tipFor(m, RATE)));
+    row.querySelector("svg").addEventListener("mouseleave", hideTip);
+  });
+}
+function drawDumbbell() {
+  document.querySelectorAll(".db-row").forEach(row => {
+    const s = get(row.dataset.model, RATE);
+    row.style.opacity = s ? 1 : 0.35;
+    if (!s) { row.querySelector(".n-train").textContent = "–"; row.querySelector(".n-test").textContent = "not trained"; row.querySelector(".n-gap").textContent = ""; return; }
+    const a = dx(s.train_acc_mean), b = dx(s.test_acc_mean), c = dx(s.ceiling_mean);
+    const set = (sel, attrs) => Object.entries(attrs).forEach(([k, v]) => row.querySelector(sel).setAttribute(k, v));
+    set(".train", { cx: a }); set(".test", { cx: b }); set(".gap", { x1: Math.min(a, b), x2: Math.max(a, b) }); set(".ceil", { x1: c, x2: c });
+    row.querySelector(".n-train").textContent = pct(s.train_acc_mean);
+    row.querySelector(".n-test").textContent = pct(s.test_acc_mean);
+    const gap = 100 * (s.train_acc_mean - s.test_acc_mean);
+    row.querySelector(".n-gap").textContent = (gap >= 0 ? "+" : "−") + Math.abs(gap).toFixed(1) + " pts";
+  });
+}
+
+function gapTile(g) {
+  const v = g.s.train_acc_mean - g.s.test_acc_mean;
+  if (v > 0.005) return `<div class="tile"><div class="k">Largest generalization gap</div><div class="v">${esc(g.m.label)}</div><div class="n">${(100 * v).toFixed(1)} pts higher on train than on test</div></div>`;
+  return `<div class="tile"><div class="k">Generalization gap</div><div class="v">None overfit</div><div class="n">Every model scores higher on clean test labels than on its own noisy training labels</div></div>`;
+}
+function drawTiles() {
+  const rows = MODELS.map(m => ({ m, s: get(m.key, RATE) })).filter(x => x.s);
+  if (!rows.length) return;
+  const best = rows.reduce((a, b) => b.s.test_acc_mean > a.s.test_acc_mean ? b : a);
+  const gap = rows.reduce((a, b) => (b.s.train_acc_mean - b.s.test_acc_mean) > (a.s.train_acc_mean - a.s.test_acc_mean) ? b : a);
+  const mem = rows.reduce((a, b) => b.s.train_acc_mean > a.s.train_acc_mean ? b : a);
+  const ceil = rows[0].s.ceiling_mean;
+  $("#tiles").innerHTML = `
+    <div class="tile"><div class="k">Best on clean test data</div><div class="v">${esc(best.m.label)}</div><div class="n">${pct(best.s.test_acc_mean)} test accuracy</div></div>
+    <div class="tile"><div class="k">Fits the given labels most closely</div><div class="v">${esc(mem.m.label)}</div><div class="n">${pct(mem.s.train_acc_mean)} train, ceiling is ${pct(ceil)}</div></div>
+    ${gapTile(gap)}`;
+}
+
+// ---- small multiples -----------------------------------------------------------
+const PW = 300, PH = 200, PL = 36, PR = 14, PT = 8, PB = 26;
+const px = r => PL + r * (PW - PL - PR);
+const py = v => PT + (1 - (v - LO) / (1 - LO)) * (PH - PT - PB);
+function panelSVG(m) {
+  const rows = DATA.rates.map(r => get(m, r)).filter(Boolean);
+  if (!rows.length) return `<div class="missing">Not trained yet.<br>Run app/build_demo.py to add it.</div>`;
+  const step = px(0.2) - px(0);
+  let g = `<rect class="band" y="${PT}" width="${step}" height="${PH - PT - PB}" fill="var(--band)"/>`;
+  for (let t = Math.ceil(LO * 10); t <= 10; t += 1) {
+    const v = t / 10;
+    g += `<line x1="${PL}" x2="${PW - PR}" y1="${py(v)}" y2="${py(v)}" stroke="var(--grid)"/>`;
+    if (t % 2 === 0 || LO >= 0.3) g += `<text x="${PL - 5}" y="${py(v) + 4}" text-anchor="end" font-size="10.5" fill="var(--ink-2)">${t * 10}%</text>`;
+  }
+  DATA.rates.forEach(r => g += `<text x="${px(r)}" y="${PH - 8}" text-anchor="middle" font-size="10.5" fill="var(--ink-2)">${Math.round(r * 100)}%</text>`);
+  g += `<line x1="${PL}" x2="${PW - PR}" y1="${py(0.5)}" y2="${py(0.5)}" stroke="var(--ref)" stroke-dasharray="4 3" stroke-width="1.25"/>`;
+  const line = (key, color, dash, w = 2) => `<polyline fill="none" stroke="${color}" stroke-width="${w}" ${dash ? `stroke-dasharray="${dash}"` : ""} stroke-linejoin="round" stroke-linecap="round" points="${rows.map(s => px(s.rate) + "," + py(s[key])).join(" ")}"/>`;
+  g += line("ceiling_mean", "var(--ref)", "1.5 3.5");
+  [["train_acc", "var(--train)"], ["test_acc", "var(--test)"]].forEach(([k, c]) => {
+    rows.forEach(s => {
+      const sd = s[k + "_std"];
+      if (sd > 0.002) g += `<line x1="${px(s.rate)}" x2="${px(s.rate)}" y1="${py(Math.min(1, s[k + "_mean"] + sd))}" y2="${py(s[k + "_mean"] - sd)}" stroke="${c}" stroke-width="1.5" opacity=".55"/>`;
+    });
+    g += line(k + "_mean", c);
+    rows.forEach(s => g += `<circle cx="${px(s.rate)}" cy="${py(s[k + "_mean"])}" r="3.5" fill="${c}" stroke="var(--surface)" stroke-width="1.5"/>`);
+  });
+  g += `<line class="xh" y1="${PT}" y2="${PH - PB}" stroke="var(--axis)" visibility="hidden"/>`;
+  g += `<rect class="hit" x="${PL - step / 2}" y="0" width="${PW - PL - PR + step}" height="${PH}" fill="transparent"/>`;
+  return `<svg viewBox="0 0 ${PW} ${PH}" width="100%" role="img" aria-label="${esc(byKey[m].label)}: train and test accuracy versus corruption">${g}</svg>`;
+}
+function buildMultiples() {
+  const grid = [["Less capacity", ["lr", "mlp_small", "rf_depth5"]], ["More capacity", ["lr_weak_reg", "mlp_large", "rf"]]];
+  let html = `<div></div>` + FAMILIES.map(f => `<div class="mcol">${f}</div>`).join("");
+  grid.forEach(([label, keys]) => {
+    html += `<div class="mrow">${label}</div>`;
+    keys.forEach(k => {
+      const m = byKey[k];
+      html += m ? `<div class="panel" data-model="${k}"><h3>${esc(m.label)}</h3><p>${esc(m.detail)}${get(k, 0) && get(k, 0).seeds === 1 ? " · 1 seed" : ""}</p>${panelSVG(k)}</div>` : `<div></div>`;
+    });
+  });
+  $("#multiples").innerHTML = html;
+  document.querySelectorAll(".panel").forEach(p => {
+    const svg = p.querySelector("svg"); if (!svg) return;
+    const m = p.dataset.model;
+    const rateAt = e => {
+      const box = svg.getBoundingClientRect();
+      const x = (e.clientX - box.left) / box.width * PW;
+      return DATA.rates.reduce((a, b) => Math.abs(px(b) - x) < Math.abs(px(a) - x) ? b : a);
+    };
+    svg.addEventListener("mousemove", e => {
+      const r = rateAt(e), xh = svg.querySelector(".xh");
+      xh.setAttribute("x1", px(r)); xh.setAttribute("x2", px(r)); xh.setAttribute("visibility", "visible");
+      if (get(m, r)) showTip(e, tipFor(m, r));
+    });
+    svg.addEventListener("mouseleave", () => { svg.querySelector(".xh").setAttribute("visibility", "hidden"); hideTip(); });
+    svg.addEventListener("click", e => setRate(rateAt(e)));
+  });
+}
+function updateBands() {
+  const step = px(0.2) - px(0);
+  document.querySelectorAll(".band").forEach(b => b.setAttribute("x", px(RATE) - step / 2));
+}
+
+$("#tableBtn").onclick = () => {
+  const t = $("#table"); t.hidden = !t.hidden;
+  $("#tableBtn").textContent = t.hidden ? "Show all numbers as a table" : "Hide table";
+  if (!t.hidden && !t.innerHTML) {
+    t.innerHTML = `<table><thead><tr><th>Model</th><th>Corruption</th><th>Train (given)</th><th>Train (true)</th><th>Validation</th><th>Test</th><th>Ceiling</th><th>Seeds</th></tr></thead><tbody>` +
+      MODELS.flatMap(m => DATA.rates.map(r => get(m.key, r)).filter(Boolean).map(s => `<tr><td>${esc(m.label)}</td><td>${pct(s.rate, 0)}</td>
+        <td>${pct(s.train_acc_mean)} ± ${(100 * s.train_acc_std).toFixed(1)}</td><td>${pct(s.train_acc_true_mean)}</td><td>${pct(s.val_acc_mean)}</td>
+        <td>${pct(s.test_acc_mean)} ± ${(100 * s.test_acc_std).toFixed(1)}</td><td>${pct(s.ceiling_mean)}</td><td>${s.seeds}</td></tr>`)).join("") + `</tbody></table>`;
+  }
+};
+
+// ---- predictor -----------------------------------------------------------------
+function buildPredictor() {
+  $("#feat").innerHTML = DATA.features.map(f => `<label for="f_${f.key}">${esc(f.label)}</label>
+    <select id="f_${f.key}">${f.options.map((o, i) => `<option value="${i}">${esc(o.label)}</option>`).join("")}</select>`).join("");
+  $("#feat").addEventListener("change", drawPred);
+  document.querySelectorAll("[data-preset]").forEach(b => b.onclick = () => {
+    const want = +b.dataset.preset;
+    DATA.features.forEach(f => {
+      let i = f.options.findIndex(o => o.value === want);
+      if (i < 0) i = want > 0 ? 0 : f.options.length - 1;
+      $("#f_" + f.key).value = i;
+    });
+    drawPred();
+  });
+  $("#pred").innerHTML = `<div class="pnote" id="predNote"></div>` + MODELS.map(m => `<div class="prow" data-model="${m.key}"><div class="db-name">${esc(m.label)}<small>${esc(m.family)} · ${m.capacity} capacity</small></div>
+    <div class="pbar"><i></i><b></b><s></s></div><div class="pnum"></div><div class="verdict"></div></div>`).join("") +
+    `<p class="sub" style="margin:12px 0 0">Dashed line: 50%. Trained on clean labels, the models agree. As corruption rises, their answers drift toward a coin flip.</p>`;
+}
+function drawPred() {
+  // index into the product of every feature's options (first feature varies slowest)
+  let idx = 0;
+  DATA.features.forEach(f => idx = idx * f.options.length + +$("#f_" + f.key).value);
+  document.querySelectorAll(".prow").forEach(row => {
+    const p = ((DATA.proba[row.dataset.model] || {})[String(+RATE.toFixed(1))] || [])[idx];
+    const has = p != null;
+    const clean = ((DATA.proba[row.dataset.model] || {})["0"] || [])[idx];
+    const tick = row.querySelector(".pbar s");
+    tick.style.display = RATE > 0 && clean != null ? "block" : "none";
+    if (clean != null) { tick.style.left = (100 * clean) + "%"; row.querySelector(".pbar").title = `Same model trained on clean labels: ${pct(clean, 0)}`; }
+    row.style.opacity = has ? 1 : 0.35;
+    row.querySelector(".pbar i").style.width = has ? (100 * p) + "%" : "0";
+    row.querySelector(".pnum").textContent = has ? pct(p, 0) : "–";
+    const v = row.querySelector(".verdict");
+    v.className = "verdict " + (has ? (p >= 0.5 ? "phish" : "legit") : "");
+    v.textContent = has ? (p >= 0.5 ? "⚠ Phishing" : "✓ Legitimate") : "not trained";
+  });
+  const note = $("#predNote");
+  note.className = "pnote" + (RATE >= 0.6 ? " warn" : "");
+  note.innerHTML = RATE === 0
+    ? "These models were trained on clean labels."
+    : RATE >= 0.6
+      ? `<b>These models learned from mostly random labels</b>: ${pct(RATE, 0)} of their training labels were replaced by coin flips, so their answers are close to noise and can be backwards (for example, calling a trusted-HTTPS site phishing). The <span class="tick"></span> mark shows what the same model says when trained on clean labels.`
+      : `${pct(RATE, 0)} of the training labels were replaced by coin flips. The <span class="tick"></span> mark shows what the same model says when trained on clean labels.`;
+}
+
+// ---- footer --------------------------------------------------------------------
+const d = DATA.dataset;
+const seedNote = [...new Set(DATA.summary.map(s => s.seeds))].length > 1
+  ? `Each point averages ${Math.max(...DATA.summary.map(s => s.seeds))} seeds, except ${MODELS.filter(m => get(m.key, 0) && get(m.key, 0).seeds < Math.max(...DATA.summary.map(s => s.seeds))).map(m => m.label).join(", ")} (${Math.min(...DATA.summary.map(s => s.seeds))}, because each fit takes minutes); error bars are ±1 standard deviation.`
+  : `Each point averages ${DATA.summary[0].seeds} seeds; error bars are ±1 standard deviation.`;
+$("#footer").innerHTML = `
+  <p><b>Data.</b> UCI Phishing Websites after removing exact duplicates: ${d.train.toLocaleString()} train, ${d.val.toLocaleString()} validation, ${d.test.toLocaleString()} test (stratified, seed ${d.data_seed}); ${pct(d.phishing_rate)} phishing.
+     Features: ${DATA.features.map(f => esc(f.label)).join(", ")}.</p>
+  <p><b>Memorization ceiling.</b> With five features of two or three values each, the ${d.train.toLocaleString()} training rows collapse into only ${d.distinct_train_rows} distinct feature combinations.
+     Rows that look identical must get the same prediction, so no model can beat the majority label within each combination. That limit is the dotted line.</p>
+  <p><b>Method.</b> Only training labels are corrupted (each picked label is replaced by a random class); validation and test labels stay clean. ${seedNote}
+     The predictor uses the seed-0 model at each level. Built ${DATA.built}.</p>`;
+
+buildDumbbell(); buildMultiples(); buildPredictor(); setRate(0);
+</script>
+</body>
+</html>
