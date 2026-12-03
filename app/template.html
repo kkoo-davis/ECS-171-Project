@@ -197,7 +197,7 @@
 
   <section>
     <h2 id="predTitle">Try it on a website</h2>
-    <p class="sub">Describe a website with the five features the project selected. Each bar is that model's probability that the site is phishing, trained at the corruption level selected above.</p>
+    <p class="sub" id="predSub"></p>
     <div class="card pgrid">
       <div>
         <div class="feat" id="feat"></div>
@@ -469,12 +469,18 @@ const seedNote = [...new Set(DATA.summary.map(s => s.seeds))].length > 1
   : `Each point averages ${DATA.summary[0].seeds} seeds; error bars are ±1 standard deviation.`;
 $("#footer").innerHTML = `
   <p><b>Data.</b> UCI Phishing Websites after removing exact duplicates: ${d.train.toLocaleString()} train, ${d.val.toLocaleString()} validation, ${d.test.toLocaleString()} test (stratified, seed ${d.data_seed}); ${pct(d.phishing_rate)} phishing.
-     Features: ${DATA.features.map(f => esc(f.label)).join(", ")}.</p>
-  <p><b>Memorization ceiling.</b> With five features of two or three values each, the ${d.train.toLocaleString()} training rows collapse into only ${d.distinct_train_rows} distinct feature combinations.
-     Rows that look identical must get the same prediction, so no model can beat the majority label within each combination. That limit is the dotted line.</p>
+     ${d.n_held ? `Models use all ${d.n_features} features; the predictor exposes ${DATA.features.map(f => esc(f.label)).join(", ")}.` : `Features: ${DATA.features.map(f => esc(f.label)).join(", ")}.`}</p>
+  <p><b>Memorization ceiling.</b> Rows with identical features must get the same prediction, so no model can beat the majority label within each group of identical rows. That limit is the dotted line.
+     ${d.distinct_train_rows >= 0.95 * d.train
+       ? `With all ${d.n_features} features, ${d.distinct_train_rows.toLocaleString()} of the ${d.train.toLocaleString()} training rows are distinct, so the ceiling is close to 100%: a model with enough capacity can memorize any labels, even random ones.`
+       : `With ${d.n_features} features, the ${d.train.toLocaleString()} training rows collapse into only ${d.distinct_train_rows} distinct combinations, so no model can memorize much.`}</p>
   <p><b>Method.</b> Only training labels are corrupted (each picked label is replaced by a random class); validation and test labels stay clean. ${seedNote}
      The predictor uses the seed-0 model at each level. Built ${DATA.built}.</p>`;
 
+$("#predSub").textContent = (d.n_held
+  ? `Set the ${DATA.features.length} most informative features; the other ${d.n_held} are held at their most common value. `
+  : `Describe a website with the ${DATA.features.length} features the models use. `) +
+  "Each bar is that model's probability that the site is phishing, trained at the corruption level selected above.";
 buildDumbbell(); buildMultiples(); buildPredictor(); setRate(0);
 </script>
 </body>

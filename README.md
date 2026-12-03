@@ -31,10 +31,13 @@ Zhang et al. (2017) showed that deep neural networks can perfectly fit completel
 ## Model comparison page
 `results/model_comparison.html` is a single self-contained page comparing all six models: train vs. test accuracy at each corruption level, the full accuracy curves side by side, and every model's prediction for a website you describe. Open it in any browser; it needs no server.
 
-To rebuild it (trains whatever is missing; saved fits live in `results/demo_cache.json`):
+The models use all 30 features, so the random forest and the large MLP can memorize even fully random labels. The predictor lets you set the 5 most informative features and holds the other 25 at their most common value.
+
+To rebuild it (trains whatever is missing; saved fits live in `results/demo_cache_30f.json`):
 
 ```
 python -m app.build_demo                    # 10 seeds per setting, 1 for mlp_large
+python -m app.build_demo --features 5       # only the 5 selected features
 python -m app.build_demo --retrain          # start over
 ```
 

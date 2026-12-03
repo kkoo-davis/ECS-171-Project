@@ -2,11 +2,11 @@
 
 Run from the repository root:
 
-    .venv/bin/python -m app.build_demo                 # train what's missing, write the page
-    .venv/bin/python -m app.build_demo --seeds 5       # more seeds per setting
+    .venv/bin/python -m app.build_demo                 # all 30 features, train what's missing
+    .venv/bin/python -m app.build_demo --features 5    # only the 5 selected features
     .venv/bin/python -m app.build_demo --retrain       # ignore saved results
 
-Every fit is saved to results/demo_cache.json as soon as it finishes, so an
+Every fit is saved to results/demo_cache_<N>f.json as soon as it finishes, so an
 interrupted run picks up where it stopped. mlp_large takes minutes per fit, so it
 gets fewer seeds by default (--mlp-large-seeds).
 
@@ -24,7 +24,7 @@ import numpy as np
 import pandas as pd
 
 from src.corrupt import corrupt_labels, fraction_changed
-from src.data import load_data
+from src.data import load_data, select_features
 from src.models import get_model
 
 # NumPy 2.0 on macOS Accelerate emits spurious matmul warnings during fitting.
@@ -32,10 +32,11 @@ warnings.filterwarnings("ignore", category=RuntimeWarning, message=".*encountere
 
 ROOT = Path(__file__).resolve().parent.parent
 TEMPLATE = Path(__file__).resolve().parent / "template.html"
-CACHE = ROOT / "results" / "demo_cache.json"
 OUTPUT = ROOT / "results" / "model_comparison.html"
 
 RATES = [0.0, 0.2, 0.4, 0.6, 0.8, 1.0]
+N_ALL_FEATURES = 30
+N_PREDICTOR_FEATURES = 5  # the predictor exposes this many features; the rest stay at their most common value
 
 MODELS = [
     {"key": "lr", "label": "Logistic regression", "detail": "Default L2 (C = 1)", "family": "Linear", "capacity": "Low"},
@@ -74,6 +75,8 @@ def memorization_ceiling(X, y):
 
 def main():
     parser = argparse.ArgumentParser(description="Build the model comparison page")
+    parser.add_argument("--features", type=int, default=N_ALL_FEATURES,
+                        help="30 uses every feature; fewer uses the project's feature selection")
     parser.add_argument("--seeds", type=int, default=10)
     parser.add_argument("--mlp-large-seeds", type=int, default=1)
     parser.add_argument("--data-seed", type=int, default=42)
@@ -81,12 +84,21 @@ def main():
     parser.add_argument("--retrain", action="store_true")
     args = parser.parse_args()
 
-    X_train, X_val, X_test, y_train, y_val, y_test = load_data(seed=args.data_seed, verbose=True)
+    use_all = args.features >= N_ALL_FEATURES
+    X_train, X_val, X_test, y_train, y_val, y_test = load_data(
+        seed=args.data_seed, verbose=True, select=not use_all, n_features=args.features)
     cols = list(X_train.columns)
+    CACHE = ROOT / "results" / f"demo_cache_{len(cols)}f.json"
 
-    # Every possible website the selected features can describe, for the predictor.
+    # The predictor lets you set a few features; every other feature is held at its
+    # most common training value. Every combination of the few is precomputed.
+    shown = select_features(X_train, y_train, n_features=N_PREDICTOR_FEATURES, seed=args.data_seed)
     values = {c: sorted({int(v) for v in pd.concat([X_train[c], X_val[c], X_test[c]])}, reverse=True) for c in cols}
-    combos = pd.DataFrame(list(itertools.product(*[values[c] for c in cols])), columns=cols)
+    held = {c: int(X_train[c].mode()[0]) for c in cols if c not in shown}
+    combos = pd.DataFrame(list(itertools.product(*[values[c] for c in shown])), columns=shown)
+    for c, v in held.items():
+        combos[c] = v
+    combos = combos[cols]
 
     cache = {}
     if CACHE.exists() and not args.retrain:
@@ -156,12 +168,14 @@ def main():
         "features": [
             {"key": c, "label": FEATURE_INFO.get(c, (c, {}))[0],
              "options": [{"value": v, "label": FEATURE_INFO.get(c, (c, {}))[1].get(v, str(v))} for v in values[c]]}
-            for c in cols
+            for c in shown
         ],
         "dataset": {
             "train": len(X_train), "val": len(X_val), "test": len(X_test),
             "phishing_rate": round(float(pd.concat([y_train, y_val, y_test]).mean()), 3),
             "distinct_train_rows": int(X_train.drop_duplicates().shape[0]),
+            "n_features": len(cols),
+            "n_held": len(held),
             "data_seed": args.data_seed,
         },
         "built": time.strftime("%Y-%m-%d"),
