@@ -34,7 +34,8 @@ ROOT = Path(__file__).resolve().parent.parent
 TEMPLATE = Path(__file__).resolve().parent / "template.html"
 OUTPUT = ROOT / "results" / "model_comparison.html"
 
-RATES = [0.0, 0.2, 0.4, 0.6, 0.8, 1.0]
+RATES = [round(i * 0.05, 2) for i in range(21)]  # every 5%, so the page can show in-between levels
+MAIN_RATES = [0.0, 0.2, 0.4, 0.6, 0.8, 1.0]       # the levels on the quick-pick buttons
 N_ALL_FEATURES = 30
 N_PREDICTOR_FEATURES = 5  # the predictor exposes this many features; the rest stay at their most common value
 
@@ -163,6 +164,7 @@ def main():
     data = {
         "models": [m for m in MODELS if m["key"] in args.models],
         "rates": RATES,
+        "main_rates": MAIN_RATES,
         "summary": agg.round(5).to_dict(orient="records"),
         "proba": proba,
         "features": [

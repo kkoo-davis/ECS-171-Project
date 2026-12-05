@@ -53,6 +53,9 @@
     .stops button { padding: 6px 9px; }
   }
   .control .explain { color: var(--ink-2); font-size: 13px; flex: 1; min-width: 260px; }
+  .slider { display: flex; align-items: center; gap: 10px; }
+  .slider input { width: 180px; accent-color: var(--test); cursor: pointer; }
+  .slider output { min-width: 3.2em; font-weight: 620; font-variant-numeric: tabular-nums; }
   .play { border: 1px solid var(--axis); background: var(--surface); color: var(--ink); border-radius: 8px; padding: 6px 12px; font: inherit; cursor: pointer; }
 
   section { padding: 28px 0 8px; }
@@ -156,6 +159,7 @@
   <div class="wrap">
     <label>Training labels corrupted</label>
     <div class="stops" id="stops" role="group" aria-label="Corruption rate"></div>
+    <div class="slider"><input type="range" id="slider" min="0" max="100" step="5" value="0" aria-label="Corruption rate, in-between levels"><output id="sliderOut">0%</output></div>
     <button class="play" id="play" aria-label="Animate from 0% to 100%">▶ Play</button>
     <div class="explain" id="explain"></div>
   </div>
@@ -219,8 +223,10 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;",
 const MODELS = DATA.models;
 const byKey = Object.fromEntries(MODELS.map(m => [m.key, m]));
 const S = {};  // summary[model][rate]
-DATA.summary.forEach(r => (S[r.model] ||= {})[r.rate.toFixed(1)] = r);
-const get = (m, rate) => (S[m] || {})[rate.toFixed(1)];
+DATA.summary.forEach(r => (S[r.model] ||= {})[r.rate.toFixed(2)] = r);
+const get = (m, rate) => (S[m] || {})[rate.toFixed(2)];
+const MAIN = DATA.main_rates || DATA.rates;  // levels on the quick-pick buttons
+const STEP = DATA.rates[1] - DATA.rates[0];   // spacing of the precomputed levels
 const FAMILIES = ["Linear", "Neural net", "Trees"];
 let RATE = 0;
 
@@ -250,8 +256,10 @@ function tipFor(m, r) {
 }
 
 // ---- control -------------------------------------------------------------------
-$("#stops").innerHTML = DATA.rates.map(r => `<button data-rate="${r}" aria-pressed="${r === 0}">${pct(r, 0)}</button>`).join("");
+$("#stops").innerHTML = MAIN.map(r => `<button data-rate="${r}" aria-pressed="${r === 0}">${pct(r, 0)}</button>`).join("");
 $("#stops").onclick = e => { const b = e.target.closest("button"); if (b) setRate(+b.dataset.rate); };
+$("#slider").step = Math.round(STEP * 100);
+$("#slider").oninput = e => setRate(+(e.target.value / 100).toFixed(2));
 let timer = null;
 $("#play").onclick = () => {
   if (timer) { clearInterval(timer); timer = null; $("#play").textContent = "▶ Play"; return; }
@@ -259,12 +267,13 @@ $("#play").onclick = () => {
   timer = setInterval(() => {
     i++; if (i >= DATA.rates.length) { clearInterval(timer); timer = null; $("#play").textContent = "▶ Play"; return; }
     setRate(DATA.rates[i]);
-  }, 1300);
+  }, Math.max(450, 6500 / DATA.rates.length));
 };
 
 function setRate(r) {
   RATE = r;
-  document.querySelectorAll("#stops button").forEach(b => b.setAttribute("aria-pressed", +b.dataset.rate === r));
+  document.querySelectorAll("#stops button").forEach(b => b.setAttribute("aria-pressed", Math.abs(+b.dataset.rate - r) < 1e-9));
+  $("#slider").value = Math.round(r * 100); $("#sliderOut").textContent = pct(r, 0);
   const changed = DATA.summary.find(x => Math.abs(x.rate - r) < 1e-9);
   $("#explain").innerHTML = r === 0
     ? "Clean training labels: the baseline."
@@ -350,14 +359,14 @@ const py = v => PT + (1 - (v - LO) / (1 - LO)) * (PH - PT - PB);
 function panelSVG(m) {
   const rows = DATA.rates.map(r => get(m, r)).filter(Boolean);
   if (!rows.length) return `<div class="missing">Not trained yet.<br>Run app/build_demo.py to add it.</div>`;
-  const step = px(0.2) - px(0);
+  const step = px(STEP) - px(0);
   let g = `<rect class="band" y="${PT}" width="${step}" height="${PH - PT - PB}" fill="var(--band)"/>`;
   for (let t = Math.ceil(LO * 10); t <= 10; t += 1) {
     const v = t / 10;
     g += `<line x1="${PL}" x2="${PW - PR}" y1="${py(v)}" y2="${py(v)}" stroke="var(--grid)"/>`;
     if (t % 2 === 0 || LO >= 0.3) g += `<text x="${PL - 5}" y="${py(v) + 4}" text-anchor="end" font-size="10.5" fill="var(--ink-2)">${t * 10}%</text>`;
   }
-  DATA.rates.forEach(r => g += `<text x="${px(r)}" y="${PH - 8}" text-anchor="middle" font-size="10.5" fill="var(--ink-2)">${Math.round(r * 100)}%</text>`);
+  MAIN.forEach(r => g += `<text x="${px(r)}" y="${PH - 8}" text-anchor="middle" font-size="10.5" fill="var(--ink-2)">${Math.round(r * 100)}%</text>`);
   g += `<line x1="${PL}" x2="${PW - PR}" y1="${py(0.5)}" y2="${py(0.5)}" stroke="var(--ref)" stroke-dasharray="4 3" stroke-width="1.25"/>`;
   const line = (key, color, dash, w = 2) => `<polyline fill="none" stroke="${color}" stroke-width="${w}" ${dash ? `stroke-dasharray="${dash}"` : ""} stroke-linejoin="round" stroke-linecap="round" points="${rows.map(s => px(s.rate) + "," + py(s[key])).join(" ")}"/>`;
   g += line("ceiling_mean", "var(--ref)", "1.5 3.5");
@@ -367,7 +376,7 @@ function panelSVG(m) {
       if (sd > 0.002) g += `<line x1="${px(s.rate)}" x2="${px(s.rate)}" y1="${py(Math.min(1, s[k + "_mean"] + sd))}" y2="${py(s[k + "_mean"] - sd)}" stroke="${c}" stroke-width="1.5" opacity=".55"/>`;
     });
     g += line(k + "_mean", c);
-    rows.forEach(s => g += `<circle cx="${px(s.rate)}" cy="${py(s[k + "_mean"])}" r="3.5" fill="${c}" stroke="var(--surface)" stroke-width="1.5"/>`);
+    rows.forEach(s => g += `<circle cx="${px(s.rate)}" cy="${py(s[k + "_mean"])}" r="${rows.length > 8 ? 2.5 : 3.5}" fill="${c}" stroke="var(--surface)" stroke-width="1.5"/>`);
   });
   g += `<line class="xh" y1="${PT}" y2="${PH - PB}" stroke="var(--axis)" visibility="hidden"/>`;
   g += `<rect class="hit" x="${PL - step / 2}" y="0" width="${PW - PL - PR + step}" height="${PH}" fill="transparent"/>`;
@@ -402,7 +411,7 @@ function buildMultiples() {
   });
 }
 function updateBands() {
-  const step = px(0.2) - px(0);
+  const step = px(STEP) - px(0);
   document.querySelectorAll(".band").forEach(b => b.setAttribute("x", px(RATE) - step / 2));
 }
 
@@ -440,7 +449,7 @@ function drawPred() {
   let idx = 0;
   DATA.features.forEach(f => idx = idx * f.options.length + +$("#f_" + f.key).value);
   document.querySelectorAll(".prow").forEach(row => {
-    const p = ((DATA.proba[row.dataset.model] || {})[String(+RATE.toFixed(1))] || [])[idx];
+    const p = ((DATA.proba[row.dataset.model] || {})[String(+RATE.toFixed(2))] || [])[idx];
     const has = p != null;
     const clean = ((DATA.proba[row.dataset.model] || {})["0"] || [])[idx];
     const tick = row.querySelector(".pbar s");
